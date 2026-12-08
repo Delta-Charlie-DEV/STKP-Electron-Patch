@@ -117,7 +117,6 @@ To upgrade the community patch, close STKP, back up your data, restore the origi
 ## Known limitations
 
 - Navigraph maps can occasionally remain on a loading spinner even after patching. Restarting STKP has resolved this in observed tests. The cause of this intermittent issue remains unknown.
-- The patch does not repair METAR services or other unavailable STKP backend services.
 - Compatibility with other STKP versions has not been established.
 
 Installation, restoration and Navigraph rendering have been tested by the project maintainer, but this is not a guarantee of compatibility with every system.
