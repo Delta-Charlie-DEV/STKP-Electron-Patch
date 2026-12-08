@@ -1,0 +1,26 @@
+name: Build Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet publish src/Installer.csproj -c Release -o publish
+      - shell: pwsh
+        run: |
+          $exe = 'publish/STKP-Electron-Patch.exe'
+          (Get-FileHash $exe -Algorithm SHA256).Hash + '  STKP-Electron-Patch.exe' | Set-Content publish/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STKP-Electron-Patch-win-x64
+          path: |
+            publish/STKP-Electron-Patch.exe
+            publish/SHA256SUMS.txt
