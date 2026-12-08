@@ -15,7 +15,7 @@ sealed class Installer : Form {
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int dark=1; DwmSetWindowAttribute(Handle,20,ref dark,4); }
     readonly ProgressBar progress = new() { Dock = DockStyle.Top, Height = 18, Maximum = 13 };
     readonly TextBox output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Color.FromArgb(25,28,34), ForeColor = Color.Gainsboro, Font = new Font("Consolas", 10) };
-    readonly Button install = new(), restore = new(), logs = new();
+    readonly Button install = new(), restore = new(), logs = new(), exit = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
     readonly Stopwatch clock = new();
     bool busy;
@@ -33,13 +33,14 @@ sealed class Installer : Form {
         layout.RowStyles.Add(new RowStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout);
         layout.Controls.Add(new Label { Text="STKP Electron Patch", Font=new Font("Segoe UI",23,FontStyle.Bold), AutoSize=true, Margin=new Padding(0,0,0,4) },0,0);
-        layout.Controls.Add(new Label { Text="0.6.2  •  Community preview  •  Electron 43.9.1", AutoSize=true, ForeColor=Color.LightSkyBlue, Margin=new Padding(0,0,0,16) },0,1);
+        layout.Controls.Add(new Label { Text="v1.0.0  •  Community Edition  •  Electron 43.9.1", AutoSize=true, ForeColor=Color.LightSkyBlue, Margin=new Padding(0,0,0,16) },0,1);
         status.AutoSize=true; status.Dock=DockStyle.Top; status.Margin=new Padding(0,0,0,16); layout.Controls.Add(status,0,2);
         phase.Text="Ready"; phase.AutoSize=true; phase.Margin=new Padding(0,0,0,6); layout.Controls.Add(phase,0,3);
         progress.Margin=new Padding(0,0,0,14); layout.Controls.Add(progress,0,4);
         var buttons=new FlowLayoutPanel { Dock=DockStyle.Top, AutoSize=true, WrapContents=true, Margin=new Padding(0,0,0,14) }; layout.Controls.Add(buttons,0,5);
-        foreach(var pair in new[]{(install,"Install patch"),(restore,"Restore original"),(logs,"Open log folder")}) { pair.Item1.Text=pair.Item2; pair.Item1.AutoSize=true; pair.Item1.Padding=new Padding(12,7,12,7); pair.Item1.Margin=new Padding(0,0,8,4); pair.Item1.FlatStyle=FlatStyle.Flat; pair.Item1.FlatAppearance.BorderSize=0; pair.Item1.ForeColor=Color.White; pair.Item1.BackColor=Color.FromArgb(42,52,68); buttons.Controls.Add(pair.Item1); }
+        foreach(var pair in new[]{(install,"Install patch"),(restore,"Restore original"),(logs,"Open log folder"),(exit,"Exit")}) { pair.Item1.Text=pair.Item2; pair.Item1.AutoSize=true; pair.Item1.Padding=new Padding(12,7,12,7); pair.Item1.Margin=new Padding(0,0,8,4); pair.Item1.FlatStyle=FlatStyle.Flat; pair.Item1.FlatAppearance.BorderSize=0; pair.Item1.ForeColor=Color.White; pair.Item1.BackColor=Color.FromArgb(42,52,68); buttons.Controls.Add(pair.Item1); }
         install.BackColor=Color.FromArgb(36,86,170);
+        exit.Visible=false; exit.Click += (_,_) => Close();
         output.BorderStyle=BorderStyle.FixedSingle; layout.Controls.Add(output,0,6);
         var footer=new FlowLayoutPanel { AutoSize=true, Dock=DockStyle.Top, Margin=new Padding(0,12,0,0) };
         elapsed.AutoSize=true; elapsed.Text="Unofficial community patch"; footer.Controls.Add(elapsed);
@@ -66,7 +67,7 @@ sealed class Installer : Form {
     async Task Run(bool rollback) {
         if(busy)return;
         if(MessageBox.Show(this,rollback?"Restore the original application? User data will not be rolled back.":"Install the community patch? Save your work and close SimToolkitPro before continuing.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-        busy=true; RefreshState(); output.Clear(); progress.Value=0; phase.Text=rollback?"Restoring original…":"Preparing installation…"; clock.Restart(); timer.Start(); logPath=null;
+        busy=true; exit.Visible=false; RefreshState(); output.Clear(); progress.Value=0; phase.Text=rollback?"Restoring original…":"Preparing installation…"; clock.Restart(); timer.Start(); logPath=null;
         string dir=Path.Combine(Path.GetTempPath(),"stkp-gui-"+Guid.NewGuid().ToString("N"));
         try {
             Directory.CreateDirectory(dir); string script=Path.Combine(dir,"patch.ps1");
@@ -82,7 +83,7 @@ sealed class Installer : Form {
             async Task Read(StreamReader reader,bool prompts) { while(await reader.ReadLineAsync() is string line) { if(prompts&&line.StartsWith("__STKP_CONFIRM__")) { var answer=MessageBox.Show(this,line["__STKP_CONFIRM__".Length..],Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning); await p.StandardInput.WriteLineAsync(answer==DialogResult.Yes?"y":"n"); await p.StandardInput.FlushAsync(); } else Line(line); } }
             await Task.WhenAll(Read(p.StandardOutput,true),Read(p.StandardError,false),p.WaitForExitAsync());
             bool success=p.ExitCode==0 && (rollback?!Directory.Exists(root+".original"):File.Exists(Path.Combine(root+".original","SimToolkitPro.exe"))&&File.Exists(Path.Combine(root,"SimToolkitPro.exe")));
-            if(success) {progress.Value=13; phase.Text="Completed successfully"; Line("Operation completed.");} else { phase.Text="Operation not completed"; Line($"Operation not completed (exit code {p.ExitCode}). Check the log above."); }
-        } catch(Exception ex) { phase.Text="Operation failed"; Line(ex.ToString()); } finally { timer.Stop(); clock.Stop(); elapsed.Text=$"Elapsed: {clock.Elapsed:mm\\:ss} • Unofficial community patch"; busy=false; RefreshState(); try{Directory.Delete(dir,true);}catch{} }
+            if(success) {progress.Value=13; phase.Text="Completed successfully"; Line("Operation completed."); exit.Visible=true;} else { phase.Text="Operation not completed"; Line($"Operation not completed (exit code {p.ExitCode}). Check the log above."); }
+        } catch(Exception ex) { phase.Text="Operation failed"; Line(ex.ToString()); } finally { timer.Stop(); clock.Stop(); elapsed.Text=$"Elapsed: {clock.Elapsed:mm\\:ss} • Unofficial community patch"; busy=false; RefreshState(); output.SelectionStart=output.TextLength; output.ScrollToCaret(); try{Directory.Delete(dir,true);}catch{} }
     }
 }

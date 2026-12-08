@@ -1,6 +1,6 @@
 ﻿param([switch]$Restore)
 $ErrorActionPreference = 'Stop'
-$log = Join-Path $env:TEMP ('STKP-Electron-Patch-v0.6.2-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.log')
+$log = Join-Path $env:TEMP ('STKP-Electron-Patch-v1.0.0-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.log')
 Start-Transcript -Path $log | Out-Null
 try {
 $root = Join-Path $env:LOCALAPPDATA 'Programs\simtoolkitpro'
@@ -115,7 +115,7 @@ function Step([string]$message) {
     Write-Host ("[{0:00}/13] {1} (elapsed: {2:mm\:ss})" -f $script:step,$message,$timer.Elapsed) -ForegroundColor Cyan
 
 }
-Write-Host 'STKP Electron Patch v0.6.2 - release candidate - VM test' -ForegroundColor Cyan
+Write-Host 'STKP Electron Patch v1.0.0' -ForegroundColor Cyan
 function Verify-Archive($file, $name, $sumsUrl) {
     $sumFile = "$file.sha256.txt"
     Run curl.exe @('-fLsS', $sumsUrl, '-o', $sumFile)
@@ -263,7 +263,7 @@ verify().catch(e=>{console.error(e);process.exitCode=1;});
     }
     $titlePatch = @'
 ;require('electron').app.on('browser-window-created', function(event, win) {
-    const suffix = ' - Electron Patch v0.6.2';
+    const suffix = ' - Electron Patch v1.0.0';
     function isMain() { return /\/resources\/app(?:\.asar)?\/index\.html(?:[?#]|$)/i.test(win.webContents.getURL()); }
     function label(title) { return title.endsWith(suffix) ? title : title + suffix; }
     win.on('page-title-updated', function(event, title) {
@@ -288,7 +288,7 @@ verify().catch(e=>{console.error(e);process.exitCode=1;});
                         if (!host.textContent.includes('1.3.6') || host.textContent.trim().length > 100) continue;
                         const badge = document.createElement('span');
                         badge.id = id;
-                        badge.textContent = ' | Electron Patch v0.6.2';
+                        badge.textContent = ' | Electron Patch v1.0.0';
                         badge.style.cssText = 'color:#55c990;white-space:nowrap;';
                         host.appendChild(badge);
                         return;

@@ -2,9 +2,9 @@
 
 Unofficial community compatibility patch for SimToolkitPro 1.3.6 on Windows x64. Not affiliated with SimToolkitPro, Navigraph or Jeppesen.
 
-## Preview status
+## Version 1.0.0 — known limitation
 
-The PowerShell engine (0.6.2) has been tested by the project maintainer. Navigraph maps can occasionally remain on a loading spinner; restarting STKP has resolved this in observed tests. The GUI is a new, untested wrapper. Do not treat this preview as a stable release.
+The patch engine and graphical installation and restoration have been tested by the project maintainer. Navigraph maps can occasionally remain on a loading spinner; restarting STKP has resolved this in observed tests. The underlying cause remains unknown.
 
 ## What it does
 
