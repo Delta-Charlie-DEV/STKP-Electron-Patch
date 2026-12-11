@@ -1,6 +1,6 @@
 ﻿param([switch]$Restore)
 $ErrorActionPreference = 'Stop'
-$log = Join-Path $env:TEMP ('STKP-Electron-Patch-v1.0.0-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.log')
+$log = Join-Path $env:TEMP ('STKP-Electron-Patch-v1.0.1-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.log')
 Start-Transcript -Path $log | Out-Null
 try {
 $root = Join-Path $env:LOCALAPPDATA 'Programs\simtoolkitpro'
@@ -10,6 +10,42 @@ function Get-RunningStkp {
     Get-CimInstance Win32_Process -Filter "Name='SimToolkitPro.exe'" | Where-Object {
         -not $_.ExecutablePath -or $_.ExecutablePath -eq "$root\SimToolkitPro.exe"
     }
+}
+# Use an exact same-volume directory rename, never a nested Move-Item.
+function Move-DirectoryWithRetry([string]$source, [string]$destination) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $attempt = 0
+    while ($true) {
+        if (!(Test-Path -LiteralPath $source -PathType Container)) { throw "Source directory missing: $source" }
+        if (Test-Path -LiteralPath $destination) { throw "Destination already exists: $destination" }
+        $attempt++
+        Write-Host "Directory move attempt $attempt : $source -> $destination"
+        try {
+            [IO.Directory]::Move($source, $destination)
+            Write-Host 'Directory move successful.'
+            return
+        } catch {
+            $failure = $_
+            Write-Warning ("Directory move failed: {0}" -f $failure.Exception.Message)
+            if ($clock.Elapsed.TotalSeconds -ge 30) { throw $failure }
+            $remaining = [Math]::Max(0, [Math]::Ceiling(30 - $clock.Elapsed.TotalSeconds))
+            Write-Host "Close File Explorer or terminal windows accessing the affected folders. Retrying ($remaining seconds remaining)..." -ForegroundColor Yellow
+            Start-Sleep -Seconds 2
+        }
+    }
+}
+function Assert-StageClosed {
+    $prefix = $stage.TrimEnd('\') + '\'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $running = @(Get-CimInstance Win32_Process | Where-Object {
+            $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+        })
+        if ($running.Count -eq 0) { return }
+        foreach ($entry in $running) { Write-Warning "Staging process still running: $($entry.Name) PID $($entry.ProcessId)" }
+        Start-Sleep -Seconds 1
+    } while ($clock.Elapsed.TotalSeconds -lt 30)
+    throw 'Staging processes are still running. Installation stopped before moving the original.'
 }
 function Confirm-Action([string]$message) {
     (Read-Host "$message [y/N]") -match '^(y|yes|o|oui)$'
@@ -115,7 +151,7 @@ function Step([string]$message) {
     Write-Host ("[{0:00}/13] {1} (elapsed: {2:mm\:ss})" -f $script:step,$message,$timer.Elapsed) -ForegroundColor Cyan
 
 }
-Write-Host 'STKP Electron Patch v1.0.0' -ForegroundColor Cyan
+Write-Host 'STKP Electron Patch v1.0.1' -ForegroundColor Cyan
 function Verify-Archive($file, $name, $sumsUrl) {
     $sumFile = "$file.sha256.txt"
     Run curl.exe @('-fLsS', $sumsUrl, '-o', $sumFile)
@@ -136,8 +172,14 @@ Assert-Closed
 if ($Restore) {
     if (!(Test-Path "$backup\SimToolkitPro.exe")) { throw 'Original installation backup not found.' }
     $discard = "$root.patched-$(Get-Date -Format yyyyMMdd-HHmmss)"
-    Move-Item $root $discard
-    try { Move-Item $backup $root } catch { Move-Item $discard $root; throw }
+    Move-DirectoryWithRetry $root $discard
+    try { Move-DirectoryWithRetry $backup $root } catch {
+        $restoreFailure = $_
+        try { Move-DirectoryWithRetry $discard $root } catch {
+            throw "Restore and rollback failed. Preserve both directories: $backup and $discard. Error: $_"
+        }
+        throw $restoreFailure
+    }
     Write-Host 'Original installation restored. User data was not rolled back.'
     return
 }
@@ -146,6 +188,7 @@ if (!(Test-Path "$root\resources\app.asar")) { throw 'Standard SimToolkitPro ins
 $work = Join-Path $env:TEMP ('stkp-patch-' + [guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null
 $completed = $false
+$originalRestoredAfterFailure = $false
 $oldPath = $env:Path
 Push-Location $work
 try {
@@ -263,7 +306,7 @@ verify().catch(e=>{console.error(e);process.exitCode=1;});
     }
     $titlePatch = @'
 ;require('electron').app.on('browser-window-created', function(event, win) {
-    const suffix = ' - Electron Patch v1.0.0';
+    const suffix = ' - Electron Patch v1.0.1';
     function isMain() { return /\/resources\/app(?:\.asar)?\/index\.html(?:[?#]|$)/i.test(win.webContents.getURL()); }
     function label(title) { return title.endsWith(suffix) ? title : title + suffix; }
     win.on('page-title-updated', function(event, title) {
@@ -288,7 +331,7 @@ verify().catch(e=>{console.error(e);process.exitCode=1;});
                         if (!host.textContent.includes('1.3.6') || host.textContent.trim().length > 100) continue;
                         const badge = document.createElement('span');
                         badge.id = id;
-                        badge.textContent = ' | Electron Patch v1.0.0';
+                        badge.textContent = ' | Electron Patch v1.0.1';
                         badge.style.cssText = 'color:#55c990;white-space:nowrap;';
                         host.appendChild(badge);
                         return;
@@ -320,21 +363,46 @@ console.log('SQLite ABI 148: OK');
 '@ | Set-Content $testFile -Encoding ASCII
     $previousRunAsNode = $env:ELECTRON_RUN_AS_NODE
     $env:ELECTRON_RUN_AS_NODE = '1'
+    $p = $null
     try {
-        $p = Start-Process -FilePath "$stage\electron.exe" -ArgumentList "`"$testFile`" `"$sqlite`"" -NoNewWindow -Wait -PassThru
+        $p = Start-Process -FilePath "$stage\electron.exe" -ArgumentList "`"$testFile`" `"$sqlite`"" -WorkingDirectory $work -NoNewWindow -Wait -PassThru
         if ($p.ExitCode -ne 0) { throw "SQLite test failed ($($p.ExitCode))" }
-    } finally { $env:ELECTRON_RUN_AS_NODE = $previousRunAsNode }
+    } finally {
+        if ($null -ne $p) { $p.Dispose() }
+        $env:ELECTRON_RUN_AS_NODE = $previousRunAsNode
+    }
+    Assert-StageClosed
     Rename-Item "$stage\electron.exe" 'SimToolkitPro.exe'
     Step 'Checking processes and backing up original installation'
     Assert-Closed
-    Move-Item $root $backup
+    Assert-StageClosed
+    Move-DirectoryWithRetry $root $backup
     Step 'Installing patched application'
-    try { Move-Item $stage $root } catch { Move-Item $backup $root; throw }
+    try { Move-DirectoryWithRetry $stage $root } catch {
+        $installFailure = $_
+        Write-Warning 'Installation failed. Restoring original installation.'
+        try { Move-DirectoryWithRetry $backup $root } catch {
+            throw "Installation and rollback failed. Do not delete $backup or $stage. Error: $_"
+        }
+        Write-Host 'Original installation restored successfully.'
+        $originalRestoredAfterFailure = $true
+        throw $installFailure
+    }
     $completed = $true
     Write-Host 'Patch installed. Original installation retained at:' $backup
 } catch {
     if ((Test-Path $stage) -and (Test-Path "$root\resources\app.asar") -and !(Test-Path $backup)) {
-        Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+        try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop }
+        catch { Write-Warning "Staging cleanup failed: $_" }
+    }
+    if ($originalRestoredAfterFailure) {
+        Write-Host ''
+        Write-Host 'Patch installation could not be completed.' -ForegroundColor Yellow
+        Write-Host ("Reason: {0}" -f $_.Exception.Message)
+        Write-Host ("Diagnostic error ID: {0}" -f $_.FullyQualifiedErrorId)
+        Write-Host 'Your original SimToolkitPro installation has been restored.' -ForegroundColor Green
+        Write-Host 'Close any applications or windows accessing the installation or staging folders, then retry.' -ForegroundColor Yellow
+        exit 1
     }
     throw
 } finally {

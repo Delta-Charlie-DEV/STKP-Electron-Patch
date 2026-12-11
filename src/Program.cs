@@ -33,7 +33,7 @@ sealed class Installer : Form {
         layout.RowStyles.Add(new RowStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout);
         layout.Controls.Add(new Label { Text="STKP Electron Patch", Font=new Font("Segoe UI",23,FontStyle.Bold), AutoSize=true, Margin=new Padding(0,0,0,4) },0,0);
-        layout.Controls.Add(new Label { Text="v1.0.0  •  Community Edition  •  Electron 43.9.1", AutoSize=true, ForeColor=Color.LightSkyBlue, Margin=new Padding(0,0,0,16) },0,1);
+        layout.Controls.Add(new Label { Text="v1.0.1  •  Community Edition  •  Electron 43.9.1", AutoSize=true, ForeColor=Color.LightSkyBlue, Margin=new Padding(0,0,0,16) },0,1);
         status.AutoSize=true; status.Dock=DockStyle.Top; status.Margin=new Padding(0,0,0,16); layout.Controls.Add(status,0,2);
         phase.Text="Ready"; phase.AutoSize=true; phase.Margin=new Padding(0,0,0,6); layout.Controls.Add(phase,0,3);
         progress.Margin=new Padding(0,0,0,14); layout.Controls.Add(progress,0,4);

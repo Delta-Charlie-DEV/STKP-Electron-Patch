@@ -30,7 +30,7 @@ Adding individual JavaScript polyfills was not sufficient to restore the map rel
 
 The patch replaces Electron 14.2.9 with Electron 43.9.1, providing a much newer Chromium engine. It also replaces the native SQLite dependency with better-sqlite3 12.12.0, compatible with Electron's ABI 148, so that STKP can continue accessing its local databases.
 
-The installer rebuilds the application archive (ASAR), applies targeted compatibility changes and preserves the original application icons. It keeps the original installation available for rollback and adds an `Electron Patch v1.0.0` label to the STKP interface.
+The installer rebuilds the application archive (ASAR), applies targeted compatibility changes and preserves the original application icons. It keeps the original installation available for rollback and adds an `Electron Patch v1.0.1` label to the STKP interface.
 
 | Component | Original STKP 1.3.6 | Patched installation |
 | --- | --- | --- |
@@ -50,6 +50,7 @@ The original application is not rewritten. Existing shortcuts and the normal app
 - SHA256 verification of downloaded components and npm dependency audit.
 - Original application icons and visible patch version identification.
 - PowerShell source available as an alternative to the graphical installer.
+- Automatic directory-move retries for up to 30 seconds, with a countdown and automatic rollback if installation fails.
 - No administrator rights expected for a standard per-user installation.
 
 ## Installation
@@ -57,7 +58,7 @@ The original application is not rewritten. Existing shortcuts and the normal app
 ### Option 1 — Graphical installer (recommended)
 
 1. Download the Windows executable from the [Releases page](https://github.com/Delta-Charlie-DEV/STKP-Electron-Patch/releases).
-2. Save your work and close SimToolkitPro.
+2. Save your work and close SimToolkitPro, along with File Explorer or terminal windows accessing its installation folders.
 3. Run `STKP-Electron-Patch.exe` and select **Install patch**.
 4. Wait for successful completion, then exit the installer and launch STKP using your usual shortcut.
 5. Open Navigraph Charts and check that the map loads.
@@ -114,13 +115,16 @@ The community patch does not have its own automatic update mechanism. Check the 
 
 To upgrade the community patch, close STKP, back up your data, restore the original installation using the currently installed patch's installer, then download and verify the new patch release and follow its installation instructions. Do not install a new patch over an already patched application unless the new release explicitly supports that procedure.
 
+## Startup behavior
+
+STKP may display a temporary blank white screen during startup. The dashboard may take several tens of seconds to appear. Allow the application sufficient time to initialize before restarting it. It has not been established whether this behavior is related to the Electron upgrade.
+
 ## Known limitations
 
 - Navigraph maps can occasionally remain on a loading spinner even after patching. Restarting STKP has resolved this in observed tests. The cause of this intermittent issue remains unknown.
-- The patch does not repair METAR services or other unavailable STKP backend services.
 - Compatibility with other STKP versions has not been established.
 
-Installation, restoration and Navigraph rendering have been tested by the project maintainer, but this is not a guarantee of compatibility with every system.
+Installation and recovery from directory locks have been tested on Windows 11; a community tester confirmed successful installation and Navigraph rendering on Windows 10 22H2, but this is not a guarantee of compatibility with every system.
 
 ## Build from source
 
